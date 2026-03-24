@@ -1,21 +1,17 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Avali Starbound Project</title>
+    <title>Avali Infinite Frontiers</title>
     <style>
-        body { margin: 0; background: #050510; overflow: hidden; color: #00ecff; font-family: 'Segoe UI', Tahoma, sans-serif; }
-        canvas { display: block; image-rendering: pixelated; cursor: crosshair; }
-        #ui { position: absolute; top: 10px; left: 10px; background: rgba(0,0,20,0.8); padding: 15px; border: 2px solid #00ecff; border-radius: 5px; pointer-events: none; }
-        .key { color: white; font-weight: bold; background: #333; padding: 2px 5px; border-radius: 3px; }
+        body { margin: 0; background: #050510; overflow: hidden; color: #00ecff; font-family: sans-serif; }
+        canvas { display: block; image-rendering: pixelated; }
+        #ui { position: absolute; top: 10px; left: 10px; background: rgba(0,0,20,0.8); padding: 10px; border: 1px solid #00ecff; pointer-events: none; }
     </style>
 </head>
 <body>
     <div id="ui">
-        <b style="font-size: 1.2em;">AVALI EXPEDITION</b><br><br>
-        <span class="key">A</span> <span class="key">D</span> Move | <span class="key">W</span> Jump<br>
-        <span class="key">Left Click</span> Mine | <span class="key">Right Click</span> Build Block<br>
-        <hr>
-        Planet Type: <b>Ice World (Avalon Variant)</b>
+        <b>AVALI EXPEDITION: UNENDING WORLD</b><br>
+        WASD to Move/Jump | Left Click: Mine | Right Click: Build
     </div>
     <canvas id="game"></canvas>
 
@@ -27,103 +23,130 @@ canvas.height = window.innerHeight;
 
 const TILE_SIZE = 32;
 let world = {};
-const player = { x: 500, y: 100, vx: 0, vy: 0, w: 20, h: 36, facing: 1, grounded: false };
+const player = { x: 500, y: 0, vx: 0, vy: 0, w: 20, h: 36, facing: 1, grounded: false };
 
-// Generate Icy/Snowy Terrain
-for(let x = -100; x < 500; x++) {
-    let ground = 15 + Math.floor(Math.sin(x * 0.1) * 3 + Math.sin(x * 0.05) * 5);
-    for(let y = ground; y < 40; y++) {
-        let type = '#e0f7fa'; // Snow top
-        if (y > ground) type = '#81d4fa'; // Ice
-        if (y > ground + 4) type = '#0277bd'; // Deep Stone
-        world[`${x},${y}`] = type;
-    }
+// Function to get or generate terrain on the fly (Infinite World)
+function getTile(tx, ty) {
+    let key = `${tx},${ty}`;
+    if (world[key] !== undefined) return world[key];
+    
+    // Procedural Generation math
+    let groundHeight = 15 + Math.floor(Math.sin(tx * 0.1) * 4 + Math.cos(tx * 0.05) * 2);
+    if (ty < groundHeight) return null; // Sky
+    if (ty === groundHeight) return '#e0f7fa'; // Snow surface
+    if (ty < groundHeight + 4) return '#81d4fa'; // Ice depth
+    return '#0277bd'; // Deep stone
 }
 
 const keys = {};
 window.onkeydown = e => keys[e.code] = true;
 window.onkeyup = e => keys[e.code] = false;
-window.oncontextmenu = e => e.preventDefault(); // Stop right-click menu
+window.oncontextmenu = e => e.preventDefault();
 
 function drawAvali(x, y, dir) {
     ctx.save();
     ctx.translate(x + 10, y + 18);
     ctx.scale(dir, 1);
-    
-    // Body (White/Grey fluff)
-    ctx.fillStyle = '#f0f0f0';
+    ctx.fillStyle = '#f0f0f0'; // Body
     ctx.fillRect(-8, -5, 16, 20);
-    
-    // Tail
+    ctx.fillStyle = '#a0a0a0'; // Tail
     ctx.beginPath(); ctx.moveTo(-8, 5); ctx.lineTo(-24, 0); ctx.lineTo(-8, 15); ctx.fill();
-
-    // Head
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#ffffff'; // Head
     ctx.fillRect(-2, -22, 14, 12);
-
-    // 4 Signature Long Ears (Avali style)
-    ctx.fillStyle = '#00ecff';
+    ctx.fillStyle = '#00ecff'; // Ears
     ctx.beginPath(); ctx.moveTo(2, -22); ctx.lineTo(-22, -35); ctx.lineTo(0, -18); ctx.fill(); 
     ctx.beginPath(); ctx.moveTo(2, -18); ctx.lineTo(-18, -25); ctx.lineTo(0, -14); ctx.fill(); 
-    
-    // Eye
-    ctx.fillStyle = '#111'; ctx.fillRect(8, -18, 3, 3);
+    ctx.fillStyle = '#111'; ctx.fillRect(8, -18, 3, 3); // Eye
     ctx.restore();
 }
 
 function update() {
+    // Horizontal Movement
     if (keys['KeyA']) { player.vx = -5; player.facing = -1; }
     else if (keys['KeyD']) { player.vx = 5; player.facing = 1; }
-    else { player.vx *= 0.8; }
+    else { player.vx *= 0.7; }
 
-    if (keys['KeyW'] && player.grounded) { player.vy = -12; player.grounded = false; }
-    
+    // Apply Gravity
     player.vy += 0.6;
+    
+    // Move X and check Wall Collision
     player.x += player.vx;
-    player.y += player.vy;
+    let tx = Math.floor((player.x + (player.vx > 0 ? 18 : 2)) / TILE_SIZE);
+    let tyHead = Math.floor((player.y + 4) / TILE_SIZE);
+    let tyFoot = Math.floor((player.y + 32) / TILE_SIZE);
+    
+    if (getTile(tx, tyHead) || getTile(tx, tyFoot)) {
+        player.x -= player.vx; // Undo move if hitting wall
+        player.vx = 0;
+    }
 
-    // Collision Check
-    player.grounded = false;
-    let checkX = Math.floor((player.x + 10) / TILE_SIZE);
-    let checkY = Math.floor((player.y + 36) / TILE_SIZE);
-    if (world[`${checkX},${checkY}`]) {
-        player.y = checkY * TILE_SIZE - 36;
+    // Move Y and check Floor/Ceiling Collision
+    player.y += player.vy;
+    let txLeft = Math.floor((player.x + 4) / TILE_SIZE);
+    let txRight = Math.floor((player.x + 16) / TILE_SIZE);
+    let ty = Math.floor((player.y + (player.vy > 0 ? 36 : 0)) / TILE_SIZE);
+
+    if (getTile(txLeft, ty) || getTile(txRight, ty)) {
+        if (player.vy > 0) { // Landing
+            player.y = ty * TILE_SIZE - 36;
+            player.grounded = true;
+        } else { // Hitting ceiling
+            player.y = (ty + 1) * TILE_SIZE;
+        }
         player.vy = 0;
-        player.grounded = true;
+    } else {
+        player.grounded = false;
+    }
+
+    if (keys['KeyW'] && player.grounded) {
+        player.vy = -12;
+        player.grounded = false;
     }
 }
 
 function render() {
-    ctx.fillStyle = '#050510'; // Dark space sky
+    ctx.fillStyle = '#050510';
     ctx.fillRect(0,0,canvas.width, canvas.height);
     
-    let camX = player.x - canvas.width/2;
-    let camY = player.y - canvas.height/2;
+    let camX = Math.floor(player.x - canvas.width/2);
+    let camY = Math.floor(player.y - canvas.height/2);
 
-    for (let key in world) {
-        let [tx, ty] = key.split(',').map(Number);
-        ctx.fillStyle = world[key];
-        ctx.fillRect(tx * TILE_SIZE - camX, ty * TILE_SIZE - camY, TILE_SIZE - 1, TILE_SIZE - 1);
+    // Render logic for visible tiles only
+    let startX = Math.floor(camX / TILE_SIZE);
+    let endX = startX + Math.ceil(canvas.width / TILE_SIZE) + 1;
+    let startY = Math.floor(camY / TILE_SIZE);
+    let endY = startY + Math.ceil(canvas.height / TILE_SIZE) + 1;
+
+    for (let x = startX; x <= endX; x++) {
+        for (let y = startY; y <= endY; y++) {
+            let color = getTile(x, y);
+            if (color) {
+                ctx.fillStyle = color;
+                ctx.fillRect(x * TILE_SIZE - camX, y * TILE_SIZE - camY, TILE_SIZE, TILE_SIZE);
+                // Grid for mining feel
+                ctx.strokeStyle = "rgba(0,0,0,0.1)";
+                ctx.strokeRect(x * TILE_SIZE - camX, y * TILE_SIZE - camY, TILE_SIZE, TILE_SIZE);
+            }
+        }
     }
 
     drawAvali(player.x - camX, player.y - camY, player.facing);
     requestAnimationFrame(render);
 }
 
-// Interaction (Mine and Build)
+// Mining & Building
 window.onmousedown = e => {
     let camX = player.x - canvas.width/2;
     let camY = player.y - canvas.height/2;
     let mx = Math.floor((e.clientX + camX) / TILE_SIZE);
     let my = Math.floor((e.clientY + camY) / TILE_SIZE);
     
-    if (e.button === 0) delete world[`${mx},${my}`]; // Left Click Mine
-    if (e.button === 2) world[`${mx},${my}`] = '#ffaa00'; // Right Click Build (Orange Tech Block)
+    if (e.button === 0) world[`${mx},${my}`] = null; // Mine
+    else world[`${mx},${my}`] = '#ffaa00'; // Build orange tech block
 };
 
 setInterval(update, 1000/60);
 render();
-
 window.onresize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
 </script>
 </body>
